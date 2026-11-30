@@ -2285,15 +2285,16 @@ async function cargarHistorialVentas() {
     let totalProductos = 0;
 
     const ahora = new Date();
-    const hoyInicio = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate()).getTime();
+    const anioActual = ahora.getFullYear();
+    const hoyInicio = new Date(anioActual, ahora.getMonth(), ahora.getDate()).getTime();
     const lunes = new Date(ahora);
     lunes.setDate(ahora.getDate() - (ahora.getDay() === 0 ? 6 : ahora.getDay() - 1));
     lunes.setHours(0,0,0,0);
     const inicioSemana = lunes.getTime();
-    const inicioMes = new Date(ahora.getFullYear(), ahora.getMonth(), 1).getTime();
-    const inicioAño = new Date(ahora.getFullYear(), 0, 1).getTime();
+    const inicioMes = new Date(anioActual, ahora.getMonth(), 1).getTime();
 
-    const grupos = { hoy: [], semana: [], mes: [], año: [], resto: [] };
+    const grupos = { hoy: [], semana: [], mes: [], año: [] };
+    const porAnio = new Map();
 
     lineas.forEach(item => {
         const importe = parseFloat(item.v.importe) || 0;
@@ -2301,18 +2302,24 @@ async function cargarHistorialVentas() {
         if (item.producto) totalProductos += importe;
         else totalServicios += importe;
 
-        const fVenta = parseFechaVenta(item.v.fecha).getTime();
-        if (isNaN(fVenta)) return;
+        const fVenta = parseFechaVenta(item.v.fecha);
+        const ts = fVenta.getTime();
+        if (isNaN(ts)) return;
+        const anioVenta = fVenta.getFullYear();
 
-        if (fVenta >= hoyInicio) grupos.hoy.push(item);
-        if (fVenta >= inicioSemana) grupos.semana.push(item);
-        if (fVenta >= inicioMes) grupos.mes.push(item);
-        if (fVenta >= inicioAño) grupos.año.push(item);
-        if (fVenta < inicioAño) grupos.resto.push(item);
+        if (ts >= hoyInicio) grupos.hoy.push(item);
+        if (ts >= inicioSemana) grupos.semana.push(item);
+        if (ts >= inicioMes) grupos.mes.push(item);
+        if (anioVenta === anioActual) {
+            grupos.año.push(item);
+        } else {
+            if (!porAnio.has(anioVenta)) porAnio.set(anioVenta, []);
+            porAnio.get(anioVenta).push(item);
+        }
     });
 
     // --- FUNCIÓN MODIFICADA PARA LAS 3 COLUMNAS ---
-    const crearSeccion = (titulo, id, datos, abierto = false) => {
+    const crearSeccion = (titulo, id, datos, abierto = false, conAnio = false) => {
         const seccionesFijas = ['hoy', 'sem', 'mes', 'anio'];
         if (datos.length === 0 && !seccionesFijas.includes(id)) return '';
 
@@ -2362,9 +2369,16 @@ async function cargarHistorialVentas() {
                                     <tr>
                                         <td colspan="5" class="text-center text-muted py-3">Sin ventas en este periodo</td>
                                     </tr>
-                                ` : datos.map(item => `
+                                ` : [...datos].sort((a, b) => parseFechaVenta(b.v.fecha) - parseFechaVenta(a.v.fecha)).map(item => {
+                                    const f = parseFechaVenta(item.v.fecha);
+                                    const fechaTxt = isNaN(f.getTime())
+                                        ? '—'
+                                        : `${f.toLocaleDateString('es-ES', conAnio
+                                            ? { day: '2-digit', month: '2-digit', year: 'numeric' }
+                                            : { day: '2-digit', month: '2-digit' })} ${f.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`;
+                                    return `
                                     <tr>
-                                        <td class="ps-3">${parseFechaVenta(item.v.fecha).toLocaleDateString('es-ES', {day:'2-digit', month:'2-digit'})} ${parseFechaVenta(item.v.fecha).toLocaleTimeString('es-ES', {hour:'2-digit', minute:'2-digit'})}</td>
+                                        <td class="ps-3">${fechaTxt}</td>
                                         <td class="fw-bold" style="${item.cli && item.cli.nombre === 'Salon Loma' ? 'color: #c5a059;' : ''}">
                                             ${item.cli ? escaparHTML(item.cli.nombre) : '---'}
                                         </td>
@@ -2376,7 +2390,8 @@ async function cargarHistorialVentas() {
                                                 : `<button class="btn btn-sm btn-outline-danger" onclick="revertirCobro(${item.v.id}, ${item.v.citaId})"><i class="fa-solid fa-rotate-left"></i></button>`}
                                         </td>
                                     </tr>
-                                `).join('')}
+                                `;
+                                }).join('')}
                             </tbody>
                         </table>
                     </div>
@@ -2384,13 +2399,18 @@ async function cargarHistorialVentas() {
             </div>`;
     };
 
+    const seccionesAnios = [...porAnio.entries()]
+        .sort((a, b) => b[0] - a[0])
+        .map(([anio, datos]) => crearSeccion(String(anio), `y${anio}`, datos, false, true))
+        .join('');
+
     destino.innerHTML = `
         <div class="accordion accordion-flush" id="acordeonVentas">
             ${crearSeccion('HOY', 'hoy', grupos.hoy, true)}
             ${crearSeccion('ESTA SEMANA', 'sem', grupos.semana)}
             ${crearSeccion('ESTE MES', 'mes', grupos.mes)}
-            ${crearSeccion('ESTE AÑO', 'anio', grupos.año)}
-            ${crearSeccion('AÑOS ANTERIORES', 'resto', grupos.resto)}
+            ${crearSeccion(`ESTE AÑO · ${anioActual}`, 'anio', grupos.año)}
+            ${seccionesAnios}
         </div>
     `;
 
@@ -2399,9 +2419,11 @@ async function cargarHistorialVentas() {
     const desglose = document.getElementById('desgloseCaja');
     if (desglose) desglose.textContent = `Servicios ${totalServicios.toFixed(2)}€ · Pendinails ${totalProductos.toFixed(2)}€`;
 
+    ventasParaGraficos = lineas.map(item => item.v);
+    const anioGraf = actualizarSelectorAnioGraficos(ventasParaGraficos);
     setTimeout(() => {
         if (typeof renderizarGraficos === 'function') {
-            renderizarGraficos(lineas.map(item => item.v));
+            renderizarGraficos(ventasParaGraficos, anioGraf);
         }
     }, 100);
     } finally {
@@ -3822,10 +3844,61 @@ function enviarWhatsAppCumple(telefono, nombre, id) {
 
 // GRAFICOS
 let chartSemana; 
-let chartMes;    
-Chart.register(ChartDataLabels); 
+let chartMes;
+let ventasParaGraficos = [];
+let anioGraficosSeleccionado = null;
+let anioActualConocido = null;
+Chart.register(ChartDataLabels);
 
-async function renderizarGraficos(ventas) {
+function semanaDelAno(fecha) {
+    const inicio = new Date(fecha.getFullYear(), 0, 1);
+    inicio.setHours(0, 0, 0, 0);
+    const dia = new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate());
+    const diasDesdeLunes = (inicio.getDay() + 6) % 7;
+    const transcurridos = Math.floor((dia - inicio) / 86400000);
+    return Math.floor((transcurridos + diasDesdeLunes) / 7) + 1;
+}
+
+function ultimaSemanaVisible(anio) {
+    const ahora = new Date();
+    if (anio === ahora.getFullYear()) return semanaDelAno(ahora);
+    return semanaDelAno(new Date(anio, 11, 31));
+}
+
+function añosParaGraficos(ventas) {
+    const anioActual = new Date().getFullYear();
+    const anios = new Set([anioActual]);
+    ventas.forEach(v => {
+        const f = parseFechaVenta(v.fecha);
+        if (!isNaN(f.getTime())) anios.add(f.getFullYear());
+    });
+    return [...anios].sort((a, b) => b - a);
+}
+
+function actualizarSelectorAnioGraficos(ventas) {
+    const anioActual = new Date().getFullYear();
+    const anios = añosParaGraficos(ventas);
+    if (anioActualConocido !== anioActual || !anios.includes(anioGraficosSeleccionado)) {
+        anioGraficosSeleccionado = anioActual;
+        anioActualConocido = anioActual;
+    }
+
+    const sel = document.getElementById('selectAnioGraficos');
+    if (sel) {
+        sel.innerHTML = anios.map(anio =>
+            `<option value="${anio}"${anio === anioGraficosSeleccionado ? ' selected' : ''}>${anio}${anio === anioActual ? ' · actual' : ''}</option>`
+        ).join('');
+    }
+    return anioGraficosSeleccionado;
+}
+
+function cambiarAnioGraficos() {
+    const sel = document.getElementById('selectAnioGraficos');
+    anioGraficosSeleccionado = parseInt(sel.value, 10);
+    renderizarGraficos(ventasParaGraficos, anioGraficosSeleccionado);
+}
+
+async function renderizarGraficos(ventas, anioElegido) {
     const canvasSem = document.getElementById('graficoSemanas');
     const canvasMes = document.getElementById('graficoMeses');
     if (!canvasSem || !canvasMes) return;
@@ -3835,32 +3908,23 @@ async function renderizarGraficos(ventas) {
     const objetoLoma = clientas.find(c => c.nombre === "Salon Loma");
     const idLoma = objetoLoma ? objetoLoma.id : null;
 
-    const ahora = new Date();
-    const añoActual = ahora.getFullYear();
-
-    function getWeekNumber(d) {
-        d = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-        d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
-        const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-        return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
-    }
-
-    const semanaActual = getWeekNumber(ahora);
+    const anio = anioElegido || new Date().getFullYear();
+    const semanas = ultimaSemanaVisible(anio);
     
     // Arrays de datos
-    const miosSem = Array(semanaActual).fill(0);
-    const lomaSem = Array(semanaActual).fill(0);
-    const totalSem = Array(semanaActual).fill(0);
+    const miosSem = Array(semanas).fill(0);
+    const lomaSem = Array(semanas).fill(0);
+    const totalSem = Array(semanas).fill(0);
     const miosMes = Array(12).fill(0);
     const lomaMes = Array(12).fill(0);
     const totalMes = Array(12).fill(0);
 
-    // 2. PROCESAR VENTAS USANDO EL ID
+    // 2. PROCESAR VENTAS DEL AÑO ELEGIDO
     ventas.forEach(v => {
         const fVenta = parseFechaVenta(v.fecha);
-        if (isNaN(fVenta.getTime()) || fVenta.getFullYear() !== añoActual) return;
+        if (isNaN(fVenta.getTime()) || fVenta.getFullYear() !== anio) return;
             const mesIdx = fVenta.getMonth();
-            const numSemana = getWeekNumber(fVenta);
+            const numSemana = semanaDelAno(fVenta);
             const importe = parseFloat(v.importe) || 0;
             
             // Comprobación infalible por ID
@@ -3868,15 +3932,20 @@ async function renderizarGraficos(ventas) {
 
             if (esLoma) {
                 lomaMes[mesIdx] += importe;
-                if (numSemana > 0 && numSemana <= semanaActual) lomaSem[numSemana - 1] += importe;
+                if (numSemana > 0 && numSemana <= semanas) lomaSem[numSemana - 1] += importe;
             } else {
                 miosMes[mesIdx] += importe;
-                if (numSemana > 0 && numSemana <= semanaActual) miosSem[numSemana - 1] += importe;
+                if (numSemana > 0 && numSemana <= semanas) miosSem[numSemana - 1] += importe;
             }
             
             totalMes[mesIdx] += importe;
-            if (numSemana > 0 && numSemana <= semanaActual) totalSem[numSemana - 1] += importe;
+            if (numSemana > 0 && numSemana <= semanas) totalSem[numSemana - 1] += importe;
     });
+
+    const tituloSem = document.getElementById('tituloGraficoSemanas');
+    const tituloMes = document.getElementById('tituloGraficoMeses');
+    if (tituloSem) tituloSem.textContent = `Semanas de ${anio}`;
+    if (tituloMes) tituloMes.textContent = `Meses de ${anio}`;
 
     // 3. CONFIGURACIÓN DE DATASETS (Sincronizado con tus colores)
     const configurarDatasets = (dMios, dLoma, dTotal) => [
@@ -3939,7 +4008,7 @@ async function renderizarGraficos(ventas) {
     if (chartSemana) chartSemana.destroy();
     chartSemana = new Chart(canvasSem.getContext('2d'), {
         type: 'line',
-        data: { labels: Array.from({length: semanaActual}, (_, i) => `S${i + 1}`), datasets: configurarDatasets(miosSem, lomaSem, totalSem) },
+        data: { labels: Array.from({length: semanas}, (_, i) => `S${i + 1}`), datasets: configurarDatasets(miosSem, lomaSem, totalSem) },
         options: opciones
     });
 
