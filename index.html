@@ -11,13 +11,14 @@
     <meta name="mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Eli-GR Nails">
     <link rel="shortcut icon" sizes="196x196" href="logo_salon.png">
-    <link href='https://cdn.jsdelivr.net/npm/fullcalendar@5.11.0/main.min.css' rel='stylesheet' />
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+    <link href="vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="vendor/fonts/fonts.css">
+    <link rel="stylesheet" href="vendor/sweetalert2/dark.css">
     <link rel="stylesheet" href="style.css">
+    <script src="vendor/chart.js/chart.umd.min.js"></script>
+    <script src="vendor/chartjs-plugin-datalabels/chartjs-plugin-datalabels.min.js"></script>
+    <script src="vendor/sweetalert2/sweetalert2.min.js"></script>
 </head>
 <body>
 
@@ -37,7 +38,10 @@
         <div class="collapse navbar-collapse" id="navbarNav">
             <ul class="nav nav-pills ms-auto" id="pills-tab" role="tablist">
                 <li class="nav-item">
-                    <button class="nav-link btn-nav active" id="tab-agenda" data-bs-toggle="pill" data-bs-target="#content-agenda">Agenda</button>
+                    <button class="nav-link btn-nav active" id="tab-inicio" data-bs-toggle="pill" data-bs-target="#content-inicio">Inicio</button>
+                </li>
+                <li class="nav-item">
+                    <button class="nav-link btn-nav" id="tab-agenda" data-bs-toggle="pill" data-bs-target="#content-agenda">Agenda</button>
                 </li>
                 <li class="nav-item">
                     <button class="nav-link btn-nav" id="tab-clientes" data-bs-toggle="pill" data-bs-target="#content-clientes">Clientas</button>
@@ -46,25 +50,115 @@
                     <button class="nav-link btn-nav" id="tab-servicios" data-bs-toggle="pill" data-bs-target="#content-servicios">Servicios</button>
                 </li>
                 <li class="nav-item">
-                    <button class="nav-link btn-nav" id="tab-ventas" data-bs-toggle="pill" data-bs-target="#content-ventas" onclick="cargarHistorialVentas()">Caja e Ingresos</button>
+                    <button class="nav-link btn-nav" id="tab-pendinails" data-bs-toggle="pill" data-bs-target="#content-pendinails">Pendinails</button>
+                </li>
+                <li class="nav-item">
+                    <button class="nav-link btn-nav" id="tab-ventas" data-bs-toggle="pill" data-bs-target="#content-ventas">Caja e Ingresos</button>
                 </li>
             </ul>
         </div>
     </div>
-    <button onclick="exportarBackup()" class="btn btn-sm btn-outline-gold ms-auto shadow-sm" title="Copia de Seguridad">
+    <button type="button" id="btnExportarBackup" class="btn btn-sm btn-outline-gold ms-auto shadow-sm" title="Copia de Seguridad">
         <i class="fa-solid fa-cloud-arrow-down"></i>
     </button>
-    <input type="file" id="importFileNavbar" accept=".json" style="display: none;" onchange="importarBackup(event)">
+    <input type="file" id="importFileNavbar" accept=".json" style="display: none;">
 
-    <button onclick="document.getElementById('importFileNavbar').click()" class="btn btn-sm btn-outline-gold ms-2 shadow-sm" title="Restaurar Copia de Seguridad">
+    <button type="button" id="btnImportarBackup" class="btn btn-sm btn-outline-gold ms-2 shadow-sm" title="Restaurar Copia de Seguridad">
         <i class="fa-solid fa-cloud-arrow-up"></i>
+    </button>
+    <button type="button" id="btnCambiarPin" class="btn btn-sm btn-outline-gold ms-2 shadow-sm" title="Cambiar PIN">
+        <i class="fa-solid fa-key"></i>
+    </button>
+    <button type="button" id="btnBloquearApp" class="btn btn-sm btn-outline-gold ms-2 shadow-sm" title="Bloquear app">
+        <i class="fa-solid fa-lock"></i>
     </button>
 </nav>
 
+<div id="overlayBloqueo" style="display:none; position:fixed; inset:0; z-index:1040; background:rgba(0,0,0,0.92); align-items:center; justify-content:center;">
+    <div class="card border-gold shadow-lg p-4" style="max-width:360px; width:90%; background:#1a1a1a;">
+        <h4 id="tituloBloqueo" class="text-gold text-center mb-3">Introduce tu PIN</h4>
+        <p class="text-white-50 small text-center mb-3">Protege el acceso a los datos del salón</p>
+        <input type="password" id="inputPinAcceso" class="form-control bg-dark text-white border-gold mb-2 text-center" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="PIN (4-6 dígitos)">
+        <div id="grupoPinConfirmacion" style="display:none;">
+            <input type="password" id="inputPinConfirmacion" class="form-control bg-dark text-white border-gold mb-2 text-center" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="Repite el PIN">
+        </div>
+        <button type="button" id="btnConfirmarPin" class="btn btn-dark border-gold w-100 py-2 mt-2">Acceder</button>
+        <div class="text-center mt-3 pt-3 border-top border-secondary">
+            <p class="text-white-50 small mb-2">¿Primera vez en este dispositivo?</p>
+            <button type="button" id="btnRestaurarOverlay" class="btn btn-outline-gold btn-sm">
+                <i class="fa-solid fa-cloud-arrow-up me-1"></i> Restaurar copia de seguridad
+            </button>
+        </div>
+    </div>
+</div>
+
 <div class="container-fluid py-4">
     <div class="tab-content" id="pills-tabContent">
+
+        <div class="tab-pane fade show active" id="content-inicio">
+            <div class="dashboard-wrap">
+                <button type="button" class="btn btn-sm btn-dashboard-refresh btn-dashboard-refresh--float" onclick="cargarDashboard()" title="Actualizar">
+                    <i class="fa-solid fa-rotate"></i>
+                </button>
+
+                <div id="dashboardHero" class="dashboard-hero-row"></div>
+                <div id="dashboardChips" class="dashboard-chips mb-4"></div>
+
+                <div class="dashboard-secciones-grid mb-4">
+                    <div class="dashboard-seccion-card" data-accion="ventas" role="button" tabindex="0">
+                        <div class="seccion-head">
+                            <span class="seccion-icon"><i class="fa-solid fa-coins"></i></span>
+                            <span class="seccion-title">Caja</span>
+                        </div>
+                        <div id="dashboardAcordeonCaja"></div>
+                    </div>
+                    <div class="dashboard-seccion-card" data-accion="agenda" role="button" tabindex="0">
+                        <div class="seccion-head">
+                            <span class="seccion-icon"><i class="fa-solid fa-calendar-day"></i></span>
+                            <span class="seccion-title">Agenda</span>
+                        </div>
+                        <div id="dashboardAcordeonAgenda"></div>
+                    </div>
+                    <div class="dashboard-seccion-card" data-accion="clientes" role="button" tabindex="0">
+                        <div class="seccion-head">
+                            <span class="seccion-icon"><i class="fa-solid fa-users"></i></span>
+                            <span class="seccion-title">Clientas</span>
+                        </div>
+                        <div id="dashboardAcordeonClientas"></div>
+                    </div>
+                    <div class="dashboard-seccion-card" data-accion="servicios" role="button" tabindex="0">
+                        <div class="seccion-head">
+                            <span class="seccion-icon"><i class="fa-solid fa-sparkles"></i></span>
+                            <span class="seccion-title">Servicios</span>
+                        </div>
+                        <div id="dashboardAcordeonServicios"></div>
+                    </div>
+                </div>
+
+                <div class="dashboard-alertas-panel">
+                    <div class="dashboard-alertas-tabs">
+                        <button class="dashboard-tab-btn collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#dash-alertas" aria-expanded="false">
+                            <i class="fa-solid fa-bell"></i>
+                            <span>Alertas</span>
+                            <span id="dashboardAlertasBadge" class="dashboard-tab-badge">0</span>
+                        </button>
+                        <button class="dashboard-tab-btn collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#dash-sugerencias" aria-expanded="false">
+                            <i class="fa-solid fa-lightbulb"></i>
+                            <span>Sugerencias</span>
+                            <span id="dashboardSugerenciasBadge" class="dashboard-tab-badge dashboard-tab-badge--ok">0</span>
+                        </button>
+                    </div>
+                    <div id="dash-alertas" class="collapse dashboard-tab-panel">
+                        <div id="dashboardAlertas"></div>
+                    </div>
+                    <div id="dash-sugerencias" class="collapse dashboard-tab-panel">
+                        <div id="dashboardSugerencias"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
         
-        <div class="tab-pane fade show active" id="content-agenda">
+        <div class="tab-pane fade" id="content-agenda">
             <div class="card border-0 shadow-sm p-3">
                 <div id="calendario"></div>
             </div>
@@ -81,10 +175,26 @@
                 <input type="text" 
                     id="buscadorClientas" 
                     class="form-control bg-dark text-white border-gold" 
-                    placeholder="🔍 Buscar clienta por nombre o teléfono..." 
-                    onkeyup="listarClientas()">
+                    placeholder="🔍 Buscar clienta por nombre o teléfono...">
             </div>
-            <div id="listaClientes" class="row g-3">
+            <div id="cabeceraClientas" class="clientas-cabecera mb-2" aria-label="Ordenar listado de clientas">
+                <button type="button" class="clientas-cabecera-btn active" data-sort="nombre" data-label="Nombre">
+                    Nombre <span class="clientas-sort-icon">▲</span>
+                </button>
+                <button type="button" class="clientas-cabecera-btn" data-sort="fechaNacimiento" data-label="F. Nacimiento">
+                    F. Nacimiento <span class="clientas-sort-icon"></span>
+                </button>
+                <button type="button" class="clientas-cabecera-btn" data-sort="telefono" data-label="Teléfono">
+                    Teléfono <span class="clientas-sort-icon"></span>
+                </button>
+                <button type="button" class="clientas-cabecera-btn" data-sort="visitas" data-label="Total Visitas">
+                    Total Visitas <span class="clientas-sort-icon"></span>
+                </button>
+                <button type="button" class="clientas-cabecera-btn" data-sort="fidelidad" data-label="Premio Fidelidad">
+                    Premio Fidelidad <span class="clientas-sort-icon"></span>
+                </button>
+            </div>
+            <div id="listaClientes" class="clientas-lista">
                 </div>
         </div>
 
@@ -98,11 +208,17 @@
                 </div>
         </div>
 
-        <div class="tab-pane fade" id="content-ventas">
+        <div class="tab-pane fade" id="content-pendinails">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2 class="text-white">Pendinails</h2>
+                <button class="btn btn-dark border-gold" type="button" onclick="abrirVentaPendinails()">
+                    <i class="fa-solid fa-plus me-2"></i>Registrar venta
+                </button>
+            </div>
             <div class="card border-0 shadow-lg p-4">
                 <div class="d-flex justify-content-between align-items-center mb-4">
-                    <h3>Historial de Ventas</h3>
-                    <h4 class="text-gold">Total Acumulado: <span id="totalCajaGeneral">0€</span></h4>
+                    <h3 class="mb-0">Ventas registradas</h3>
+                    <h4 class="text-gold mb-0">Total: <span id="totalPendinails">0€</span></h4>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-hover">
@@ -110,15 +226,79 @@
                             <tr>
                                 <th>Fecha</th>
                                 <th>Clienta</th>
-                                <th>Servicio</th>
+                                <th>Cantidad</th>
+                                <th>Precio</th>
                                 <th>Método</th>
                                 <th>Importe</th>
                                 <th class="text-end">Acciones</th>
                             </tr>
                         </thead>
-                        <tbody id="tablaVentasBody">
-                            </tbody>
+                        <tbody id="tablaPendinailsBody"></tbody>
                     </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-pane fade" id="content-ventas">
+            <div class="card border-0 shadow-lg p-4">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h3>Historial de Ventas</h3>
+                    <div class="text-end">
+                        <h4 class="text-gold mb-0">Total Acumulado: <span id="totalCajaGeneral">0€</span></h4>
+                        <small class="text-muted" id="desgloseCaja">Servicios 0.00€ · Pendinails 0.00€</small>
+                    </div>
+                </div>
+                <div id="contenedorHistorial"> 
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead class="table-dark">
+                                <tr>
+                                    <th>Fecha</th>
+                                    <th>Clienta</th>
+                                    <th>Servicio</th>
+                                    <th>Método</th>
+                                    <th>Importe</th>
+                                    <th class="text-end">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tablaVentasBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center mt-4 mb-3">
+                    <h4 class="mb-0">Gráficas</h4>
+                    <div class="d-flex align-items-center gap-2">
+                        <label class="label-custom mb-0" for="selectAnioGraficos">Año</label>
+                        <select id="selectAnioGraficos" class="form-select form-select-sm" style="width: auto;" onchange="cambiarAnioGraficos()"></select>
+                    </div>
+                </div>
+                <div class="row mb-5">
+                    <div class="col-12 col-lg-6">
+                        <div class="card bg-dark border-secondary h-100">
+                            <div class="card-header border-secondary text-gold">
+                                <i class="fa-solid fa-chart-line me-2"></i> <span id="tituloGraficoSemanas">Semanas</span>
+                            </div>
+                            <div class="card-body">
+                                <div style="position: relative; height:300px;">
+                                    <canvas id="graficoSemanas"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-lg-6 mt-3 mt-lg-0">
+                        <div class="card bg-dark border-secondary h-100">
+                            <div class="card-header border-secondary text-gold">
+                                <i class="fa-solid fa-chart-area me-2"></i> <span id="tituloGraficoMeses">Meses</span>
+                            </div>
+                            <div class="card-body">
+                                <div style="position: relative; height:300px;">
+                                    <canvas id="graficoMeses"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -136,7 +316,23 @@
             <div class="modal-body p-4">
                 <div class="mb-3">
                     <label class="label-custom">Clienta</label>
-                    <select id="selCli" class="form-select"></select>
+                    <div class="clienta-combobox" id="comboboxClientaCita">
+                        <input type="hidden" id="selCli" value="">
+                        <div class="input-group">
+                            <input type="text"
+                                id="buscadorCitaClienta"
+                                class="form-control"
+                                placeholder="Escribe nombre o teléfono..."
+                                autocomplete="off">
+                            <button type="button"
+                                id="btnNuevaClientaDesdeCita"
+                                class="btn btn-outline-gold"
+                                title="Añadir nueva clienta">
+                                <i class="fa-solid fa-user-plus"></i>
+                            </button>
+                        </div>
+                        <div id="listaCitaClientas" class="clienta-combobox-list"></div>
+                    </div>
                 </div>
                 <div class="mb-3">
                     <label class="label-custom">Servicio</label>
@@ -170,7 +366,7 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content bg-dark border-gold">
             <div class="modal-header border-gold">
-                <h5 class="modal-title text-gold"><i class="bi bi-cake2"></i> ¡Cumpleaños de Hoy!</h5>
+                <h5 class="modal-title text-gold"><i class="fa-solid fa-cake-candles"></i> ¡Cumpleaños de Hoy!</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body text-white">
@@ -201,7 +397,59 @@
                         <option value="Bizum">📱 Bizum</option>
                     </select>
                 </div>
+
+                <div class="mb-3 text-start cobro-whatsapp-opciones">
+                    <label class="label-custom">WhatsApp a la clienta</label>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="cobroWaAgradecimiento" checked>
+                        <label class="form-check-label" for="cobroWaAgradecimiento">Agradecimiento</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="cobroWaResena">
+                        <label class="form-check-label" for="cobroWaResena">Reseña Google</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="cobroWaInstagram">
+                        <label class="form-check-label" for="cobroWaInstagram">Seguir Instagram</label>
+                    </div>
+                </div>
+
                 <button onclick="confirmarCobro()" class="btn btn-dark w-100 py-3 fw-bold">REGISTRAR PAGO</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalDashboardClienta" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-content border-0 bg-dark">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title text-gold" id="dashboardClientaTitulo">Clienta</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-0">
+                <ul class="nav nav-tabs nav-fill border-secondary px-3 pt-2" id="dashboardClientaTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active text-gold" id="tab-resumen-clienta" data-bs-toggle="tab" data-bs-target="#panel-resumen-clienta" type="button">Resumen</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link text-gold" id="tab-historial-clienta" data-bs-toggle="tab" data-bs-target="#panel-historial-clienta" type="button">Historial</button>
+                    </li>
+                </ul>
+                <div class="tab-content p-4" id="dashboardClientaTabContent">
+                    <div class="tab-pane fade show active" id="panel-resumen-clienta" role="tabpanel">
+                        <div id="dashboardResumenContenido"></div>
+                    </div>
+                    <div class="tab-pane fade" id="panel-historial-clienta" role="tabpanel">
+                        <div id="dashboardHistorialContenido"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-secondary">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+                <button type="button" class="btn btn-dark border-gold" onclick="editarClientaDesdeDashboard()">
+                    <i class="fa-solid fa-pen me-2"></i>Editar ficha
+                </button>
             </div>
         </div>
     </div>
@@ -322,9 +570,53 @@
     </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.js"></script>
-<script src="https://unpkg.com/dexie/dist/dexie.js"></script>
+<div class="modal fade" id="modalPendinails" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-dark text-white border-0">
+                <h5 class="modal-title">Venta de Pendinails</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="mb-3">
+                    <label class="label-custom" for="pendiClienta">Clienta</label>
+                    <select id="pendiClienta" class="form-select"></select>
+                </div>
+                <div class="mb-3">
+                    <label class="label-custom">Artículo</label>
+                    <input type="text" class="form-control" value="Pendinails" readonly>
+                </div>
+                <div class="row g-3 mb-2">
+                    <div class="col-6">
+                        <label class="label-custom" for="pendiPrecio">Precio (€)</label>
+                        <input type="number" id="pendiPrecio" class="form-control" min="0" step="0.01" value="7" inputmode="decimal" oninput="actualizarTotalPendinails()">
+                    </div>
+                    <div class="col-6">
+                        <label class="label-custom" for="pendiCantidad">Cantidad</label>
+                        <input type="number" id="pendiCantidad" class="form-control" min="1" step="1" value="1" inputmode="numeric" oninput="actualizarTotalPendinails()">
+                    </div>
+                </div>
+                <p class="text-center mb-3">
+                    <span class="d-block small text-muted" id="pendiDetalle">1 × 7.00€</span>
+                    <span class="fw-bold">Total: <span id="pendiTotal" class="text-gold">7.00€</span></span>
+                </p>
+                <div class="mb-3">
+                    <label class="label-custom" for="pendiMetodoPago">Método de Pago</label>
+                    <select id="pendiMetodoPago" class="form-select">
+                        <option value="Efectivo">💵 Efectivo</option>
+                        <option value="Tarjeta">💳 Tarjeta</option>
+                        <option value="Bizum">📱 Bizum</option>
+                    </select>
+                </div>
+                <button type="button" onclick="guardarVentaPendinails()" class="btn btn-dark w-100 py-3 fw-bold">REGISTRAR VENTA</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="vendor/bootstrap/bootstrap.bundle.min.js"></script>
+<script src="vendor/fullcalendar/index.global.min.js"></script>
+<script src="vendor/dexie/dexie.min.js"></script>
 <script src="app.js"></script>
 
 </body>
